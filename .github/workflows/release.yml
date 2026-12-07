@@ -1,0 +1,68 @@
+name: Release panel package
+on:
+  push:
+    branches: [main]
+    paths: [CMakeLists.txt]
+permissions:
+  contents: read
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      release: ${{ steps.check.outputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: check
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          python3 .github/release/version.py "$BEFORE" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+  publish:
+    needs: version
+    if: needs.version.outputs.release != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    concurrency:
+      group: release-${{ needs.version.outputs.release }}
+      cancel-in-progress: false
+    env:
+      VERSION: ${{ needs.version.outputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Build and package
+        env:
+          CXX: g++-13
+        run: |
+          cmake -S . -B build -G 'Unix Makefiles' -DCMAKE_BUILD_TYPE=RelWithDebInfo -DFL_PATCH_REVISION="${GITHUB_SHA:0:12}"
+          cmake --build build --parallel 4
+          ldd -r build/fl_server_patch.so > build/dependencies.txt
+          if grep -E 'not found|undefined symbol' build/dependencies.txt; then exit 1; fi
+          python3 .github/release/package.py build/fl_server_patch.so "$VERSION" "${GITHUB_SHA:0:12}" build
+      - name: Publish verified installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$VERSION"
+          file="build/fl_server_patch-$VERSION-linux-x86_64-panel.zip"
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            test "$(git rev-list -1 "$tag")" = "$GITHUB_SHA" || { echo "Tag $tag already points to another commit"; exit 1; }
+          fi
+          if gh release view "$tag" --json isDraft >/dev/null 2>&1; then
+            if [[ $(gh release view "$tag" --json isDraft --jq .isDraft) == false ]]; then
+              gh release download "$tag" --pattern "$(basename "$file")" --dir build/published
+              cmp "$file" "build/published/$(basename "$file")"
+              exit 0
+            fi
+          else
+            gh release create "$tag" --draft --target "$GITHUB_SHA" --title "fl_server_patch $VERSION" --notes-file build/release-notes.md
+          fi
+          gh release upload "$tag" "$file" --clobber
+          gh release edit "$tag" --draft=false

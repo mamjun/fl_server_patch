@@ -1,0 +1,32 @@
+name: Compare Linux x86-64 build
+on:
+  push:
+    branches: [codex/actions-build-compare]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build with the comparison baseline settings
+        env:
+          CXX: g++-13
+        run: |
+          cmake -S . -B build -G 'Unix Makefiles' -DCMAKE_BUILD_TYPE=RelWithDebInfo -DFL_PATCH_REVISION=a316f52.dirty
+          cmake --build build --parallel 4
+          ldd -r build/fl_server_patch.so > build/dependencies.txt
+          if grep -E 'not found|undefined symbol' build/dependencies.txt; then exit 1; fi
+          g++-13 --version
+          cmake --version
+          readelf -p .fl_patch_version build/fl_server_patch.so
+          sha256sum build/fl_server_patch.so
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fl-server-patch-linux-x86_64-compare
+          path: build/fl_server_patch.so
+          if-no-files-found: error
+          retention-days: 7

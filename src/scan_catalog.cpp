@@ -27,6 +27,7 @@
 #include "shard_rpc_routing_profile.hpp"
 #include "startup_resource_profile.hpp"
 #include "sync_clean_profile.hpp"
+#include "workshop_download_profile.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -148,6 +149,8 @@ void prescan_patterns(const Image& image)
     scan_rule(image,refused_path_profile::undefined_prefab_log_pattern);
 
     scan_rule(image,frame_idle_profile::update_site);
+    for (const auto& shape : workshop_profile::shapes)
+        scan_catalog_detail::scan_bytes(image, shape.bytes, shape.size);
     scan_rule(image,sync_clean_profile::send);
     scan_rule(image,sync_clean_profile::constructor);
 }

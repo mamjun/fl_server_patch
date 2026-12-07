@@ -6,6 +6,7 @@
 #include "heap_probe_link.hpp"
 #include "patch_locator.hpp"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cerrno>
@@ -17,12 +18,15 @@
 #include <dirent.h>
 #include <fcntl.h>
 #include <ifaddrs.h>
+#include <iterator>
 #include <netdb.h>
 #include <netinet/in.h>
 #include <linux/magic.h>
 #include <pthread.h>
 #include <sys/file.h>
 #include <sys/random.h>
+#include <sys/mman.h>
+#include <type_traits>
 #include <sys/stat.h>
 #include <sys/vfs.h>
 #include <time.h>
@@ -40,6 +44,16 @@ struct Owner {
     std::uint32_t master, reserved;
 };
 static_assert(sizeof(Owner)==80);
+// One preallocated tmpfs page per generation, written by the manager main thread.
+static_assert(std::is_trivially_copyable_v<WorkshopStatus>);
+static_assert(sizeof(WorkshopStatus) % sizeof(std::uint64_t) == 0);
+static_assert(__atomic_always_lock_free(sizeof(std::uint64_t), nullptr));
+using WorkshopWords = std::array<std::uint64_t, sizeof(WorkshopStatus) / sizeof(std::uint64_t)>;
+struct WorkshopPage {
+    std::uint64_t sequence, timed_out, timed_out_item;
+    WorkshopWords words;
+};
+WorkshopPage* workshop_writer = nullptr;
 constexpr char owner_magic[8]={'F','L','C','O','O','R','D',2};
 constexpr const char* stage_names[]={"scan","cache-hooks","sync-roots","frontend-scripts","world-scripts","backend-assets","world-ready","hooks"};
 static_assert(sizeof(stage_names)/sizeof(*stage_names)==static_cast<unsigned>(Stage::count));
@@ -47,6 +61,7 @@ constexpr Stage reserved_lua_stages[]={Stage::frontend_scripts,Stage::world_scri
 constexpr off_t election_abandoned_size=1;
 bool prepared=false, active=false, manager=false, waits_disabled=false, owner_bound=false;
 bool configured_master=false, resource_stages=false, sync_stages=false;
+bool has_shard_identity=false;
 bool fixed_manager=false;
 unsigned char manager_identity[32]{};
 bool identity_stage=false, scan_stage=false;
@@ -57,6 +72,11 @@ pid_t process_pid=0;
 unsigned int wait_seconds=600;
 int coordinator_root=-1, directory=-1, entries=-1, lease=-1, host_lease=-1;
 int snapshot_entries=-1, snapshot_lease=-1;
+// The generation pin protects registration files until every shard has exited.
+unsigned workshop_discovery_seconds = 0;
+int workshop_intent = -1, workshop_access = -1;
+bool continue_after_update = false, workshop_reading = false;
+char workshop_ticket[64]{};
 pthread_mutex_t snapshot_mutex=PTHREAD_MUTEX_INITIALIZER;
 Owner owner{};
 std::array<bool,static_cast<unsigned>(Stage::count)> completed{}, waited{};
@@ -294,7 +314,7 @@ void object_name(const char* suffix, char (&name)[96])
 }
 
 // Return the publication error before cleanup can overwrite errno.
-int publish(int parent, const char* name)
+int publish_record(int parent, const char* name, const void* data, std::size_t size)
 {
     char temp[80];
     int fd=-1;
@@ -305,10 +325,10 @@ int publish(int parent, const char* name)
     }
     if (fd<0) return errno;
     int error=0;
-    if (!shared_cache_storage::preallocate(fd,0,sizeof(owner))) error=errno ? errno : EIO;
+    if (!shared_cache_storage::preallocate(fd,0,size)) error=errno ? errno : EIO;
     std::size_t offset=0;
-    while (!error && offset<sizeof(owner)) {
-        const auto n=write(fd,reinterpret_cast<const char*>(&owner)+offset,sizeof(owner)-offset);
+    while (!error && offset<size) {
+        const auto n=write(fd,static_cast<const char*>(data)+offset,size-offset);
         if (n<0 && errno==EINTR) continue;
         if (n<=0) { error=n<0 ? errno : EIO; break; }
         offset+=static_cast<std::size_t>(n);
@@ -321,6 +341,11 @@ int publish(int parent, const char* name)
     }
     (void)unlinkat(parent,temp,0);
     return error;
+}
+
+int publish(int parent, const char* name)
+{
+    return publish_record(parent, name, &owner, sizeof(owner));
 }
 
 int publish_stage_marker(const char* suffix)
@@ -403,7 +428,7 @@ bool stage_required(Stage stage)
 
 bool scan_consumer(const Config& config)
 {
-    return fl_heap_probe_entry_v1 != nullptr
+    return fl_heap_probe_entry_v1 != nullptr || config.workshop_download_guard
         || config.animation_parsed_snapshot || config.shard_rpc_optimization
         || config.raknet_reuse_socket_wrapper || config.migration_force_direct
         || config.migration_arrival_save_protection
@@ -453,6 +478,59 @@ double now()
     return clock_gettime(CLOCK_MONOTONIC,&value)==0 ? value.tv_sec+value.tv_nsec/1e9 : -1;
 }
 void pause_poll() { timespec delay{0,50000000}; (void)nanosleep(&delay,nullptr); }
+
+constexpr char intent_lock[] = "workshop-intents-v2.lock";
+constexpr char read_phase[] = "workshop-reading-v2";
+constexpr char ticket_prefix[] = "workshop-pending-v2-";
+constexpr char access_lock[] = "workshop-ugc-access-v1.lock";
+
+int workshop_lock(int parent, const char* name, int operation, const char* waiting)
+{
+    const int fd = openat(parent, name, O_RDONLY | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+    if (fd < 0) return -1;
+    if (!owned(fd, false)) { close(fd); errno = EACCES; return -1; }
+    double next_log = 0;
+    for (;;) {
+        if (flock(fd, operation | LOCK_NB) == 0) return fd;
+        if (errno == EINTR) continue;
+        if (errno != EWOULDBLOCK && errno != EAGAIN) { close(fd); return -1; }
+        const double current = now();
+        if (current >= next_log) {
+            log_install("[fl_server_patch] Workshop queue: %s\n", waiting);
+            next_log = current + 10;
+        }
+        timespec delay{0, 100000000};
+        while (nanosleep(&delay, &delay) != 0 && errno == EINTR) {}
+    }
+}
+
+// Called with exclusive admission after all living writers have released their
+// shared intents. A ticket left here means its process exited without success.
+bool seal_workshop_read_phase()
+{
+    if (faccessat(snapshot_entries, read_phase, F_OK, 0) == 0) return true;
+    if (errno != ENOENT) return false;
+    const int fd = openat(snapshot_entries, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (fd < 0) return false;
+    DIR* stream = fdopendir(fd);
+    if (!stream) { close(fd); return false; }
+    bool clean = false;
+    for (;;) {
+        errno = 0;
+        const auto* entry = readdir(stream);
+        if (!entry) { clean = errno == 0; break; }
+        if (std::strncmp(entry->d_name, ticket_prefix, sizeof(ticket_prefix)-1) == 0) {
+            log("Workshop writer did not complete (%s); refusing shared UGC", entry->d_name);
+            break;
+        }
+    }
+    closedir(stream);
+    if (!clean) return false;
+    const int sealed = openat(snapshot_entries, read_phase, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0400);
+    if (sealed < 0) return false;
+    close(sealed);
+    return true;
+}
 
 bool bind_owner()
 {
@@ -527,15 +605,19 @@ bool open_namespace(const startup_identity::Arguments& args, char (&cluster_path
     return true;
 }
 
-bool wait_for_discovery()
+bool wait_for_discovery(unsigned int minimum_wait=0)
 {
     if (!active || process_pid!=getpid() || directory<0 || waits_disabled) return false;
     if (owner_bound) return true;
     if (!scan_stage && !identity_stage) return false;
     (void)bind_owner();
-    if (waits_disabled || owner_bound || wait_seconds==0) return owner_bound;
-    if (discovery_exhausted) return false;
-    log("waiting for initial manager discovery within %us discovery budget",wait_seconds);
+    const unsigned int budget = std::max(wait_seconds, minimum_wait);
+    if (waits_disabled || owner_bound || !budget) return owner_bound;
+    if (discovery_exhausted && budget == wait_seconds) return false;
+    // Count from the original election. Optional cache waits can be zero even
+    // when Workshop must still discover the downloader during concurrent startup.
+    const double deadline = discovery_deadline + (budget - wait_seconds);
+    log("waiting for initial manager discovery within %us discovery budget", budget);
     for (;;) {
         // A new failed attempt may leave an existing one-byte marker at the
         // same size. Compare its revision with the one seen before election.
@@ -547,7 +629,7 @@ bool wait_for_discovery()
         }
         const double current_time=now();
         if (discovery_deadline<0 || current_time<0) { disable_waits("stage clock unavailable"); return false; }
-        if (current_time>=discovery_deadline) {
+        if (current_time>=deadline) {
             discovery_exhausted=true;
             log("initial manager discovery timed out; later entries only probe current");
             return false;
@@ -563,7 +645,187 @@ bool wait_for_discovery()
 bool enabled() { return active; }
 bool needs_stage_hooks() { return active && resource_stages && directory>=0 && !waits_disabled && process_pid==getpid(); }
 bool needs_scan() { return active && scan_stage; }
+bool workshop_participant() { return active && has_shard_identity && process_pid==getpid(); }
 bool skip_reader_workshop_updates() { return reader_skip_updates && owner_bound && !manager && process_pid==getpid(); }
+bool reader_skip_workshop_updates_enabled() { return reader_skip_updates; }
+
+bool begin_workshop_writer(bool continue_as_reader)
+{
+    if (!workshop_participant()) return true;
+    if (!owner_bound && !wait_for_discovery(workshop_discovery_seconds)) return false;
+    // Register before waiting for the manager. Readers hold this lock exclusively
+    // while sealing admission, so registration cannot race the first reader.
+    workshop_intent = workshop_lock(snapshot_entries, intent_lock, LOCK_SH, "registering UGC writer");
+    if (workshop_intent < 0) return false;
+    if (faccessat(snapshot_entries, read_phase, F_OK, 0) == 0 || errno != ENOENT) {
+        log("Workshop update cannot start after this generation entered its read phase");
+        return false;
+    }
+    std::snprintf(workshop_ticket, sizeof(workshop_ticket), "%s%ld", ticket_prefix, static_cast<long>(getpid()));
+    const int fd = openat(snapshot_entries, workshop_ticket, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0400);
+    if (fd < 0) return false;
+    close(fd);
+    continue_after_update = continue_as_reader;
+    return true;
+}
+
+bool acquire_workshop_writer()
+{
+    if (!workshop_participant()) return true;
+    if (workshop_intent < 0) return false;
+    workshop_access = workshop_lock(coordinator_root, access_lock, LOCK_EX, "waiting for the active UGC writer");
+    return workshop_access >= 0;
+}
+
+bool acquire_workshop_reader()
+{
+    if (!workshop_participant() || workshop_reading) return true;
+    const int gate = workshop_lock(snapshot_entries, intent_lock, LOCK_EX, "waiting for registered UGC writers");
+    if (gate < 0) return false;
+    const bool clean = seal_workshop_read_phase();
+    close(gate);
+    if (!clean) return false;
+    workshop_access = workshop_lock(coordinator_root, access_lock, LOCK_SH, "waiting for shared UGC read access");
+    workshop_reading = workshop_access >= 0;
+    return workshop_reading;
+}
+
+bool finish_workshop_ugc_update()
+{
+    if (workshop_intent < 0) return true;
+    // Only verified native completion removes the ticket. Kernel close on an
+    // abnormal exit releases the locks while preserving evidence for readers.
+    if (workshop_access < 0 || unlinkat(snapshot_entries, workshop_ticket, 0) != 0) return false;
+    close(workshop_access);
+    workshop_access = -1;
+    close(workshop_intent);
+    workshop_intent = -1;
+    return !continue_after_update || acquire_workshop_reader();
+}
+
+bool workshop_update_allowed() { return !workshop_participant() || (workshop_intent >= 0 && workshop_access >= 0); }
+
+int publish_workshop(const WorkshopStatus& status)
+{
+    if (!is_manager()) return 0;
+    if (!workshop_writer) {
+        if (status.phase != WorkshopPhase::preparing) return EINVAL;
+        char name[96]{};
+        object_name("workshop-v2", name);
+        const int fd = openat(directory, name, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0400);
+        if (fd < 0) return errno;
+        int error = 0;
+        if (shared_cache_storage::preallocate(fd, 0, sizeof(WorkshopPage))) {
+            void* page = mmap(nullptr, sizeof(WorkshopPage), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+            if (page == MAP_FAILED) error = errno;
+            else workshop_writer = static_cast<WorkshopPage*>(page);
+        } else error = errno;
+        close(fd);
+        if (error) {
+            unlinkat(directory, name, 0);
+            return error;
+        }
+    }
+    WorkshopWords words;
+    std::memcpy(words.data(), &status, sizeof(status));
+    __atomic_add_fetch(&workshop_writer->sequence, 1, __ATOMIC_SEQ_CST);
+    for (std::size_t i = 0; i < std::size(words); ++i)
+        __atomic_store_n(&workshop_writer->words[i], words[i], __ATOMIC_SEQ_CST);
+    __atomic_add_fetch(&workshop_writer->sequence, 1, __ATOMIC_SEQ_CST);
+    return 0;
+}
+
+static bool read_workshop(const WorkshopPage* page, WorkshopStatus& status)
+{
+    // Older workshop-v2 publishers can set the separate failure flag.
+    if (__atomic_load_n(&page->timed_out, __ATOMIC_ACQUIRE)) {
+        status.phase = WorkshopPhase::failed;
+        status.item = __atomic_load_n(&page->timed_out_item, __ATOMIC_RELAXED);
+        return true;
+    }
+    const auto sequence = __atomic_load_n(&page->sequence, __ATOMIC_SEQ_CST);
+    if (!sequence || (sequence & 1)) return false;
+    WorkshopWords words;
+    for (std::size_t i = 0; i < std::size(words); ++i)
+        words[i] = __atomic_load_n(&page->words[i], __ATOMIC_SEQ_CST);
+    if (__atomic_load_n(&page->sequence, __ATOMIC_SEQ_CST) != sequence) return false;
+    std::memcpy(static_cast<void*>(&status), words.data(), sizeof(status));
+    return true;
+}
+
+bool wait_for_workshop(unsigned int preparing_seconds, unsigned int stall_seconds)
+{
+    if (!workshop_participant() || is_manager()) return true;
+    if (!owner_bound && !wait_for_discovery(stall_seconds)) {
+        log("Workshop manager unavailable; refusing to read an unconfirmed UGC directory");
+        return false;
+    }
+    const double started = now();
+    if (started < 0) return false;
+    char name[96]{};
+    object_name("workshop-v2", name);
+    struct Mapping {
+        const WorkshopPage* page = nullptr;
+        ~Mapping() { if (page) munmap(const_cast<WorkshopPage*>(page), sizeof(*page)); }
+    } mapping;
+    bool entered_update = false;
+    double next_log = started;
+    log("waiting for manager Workshop completion before game main");
+    for (;;) {
+        const double current_time = now();
+        if (current_time < 0) return false;
+        // Check liveness before opening the status. An owner can publish READY
+        // and exit between two polls (notably an update-only process).
+        const bool owner_live = live(owner);
+        if (!mapping.page) {
+            const int fd = openat(directory, name, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+            if (fd >= 0) {
+                struct stat st{};
+                if (fstat(fd, &st) == 0 && owned(st, false) && st.st_size == sizeof(WorkshopPage)) {
+                    void* page = mmap(nullptr, sizeof(WorkshopPage), PROT_READ, MAP_SHARED, fd, 0);
+                    if (page != MAP_FAILED) mapping.page = static_cast<const WorkshopPage*>(page);
+                }
+                close(fd);
+            }
+        }
+        WorkshopStatus status{};
+        const bool valid = mapping.page && read_workshop(mapping.page, status);
+        // A completed generation remains readable after its owner exits.
+        if (valid && status.phase == WorkshopPhase::ready) {
+            log_install("[fl_server_patch] manager Workshop update complete; checking shared UGC access\n");
+            return true;
+        }
+        if (valid && status.phase == WorkshopPhase::failed) {
+            log("manager Workshop update failed (item=%llu); queued shard will not start",
+                static_cast<unsigned long long>(status.item));
+            return false;
+        }
+        Owner current{};
+        if (!owner_live || !read_record("current", current) || !same_owner(owner, current)) {
+            log("Workshop manager exited or generation changed; queued shard will not start");
+            return false;
+        }
+        // Only the updater can sample Steam progress. Keep queuing across a delayed callback.
+        if (valid && (status.phase == WorkshopPhase::waiting || status.phase == WorkshopPhase::finishing))
+            entered_update = true;
+        if (!entered_update && current_time - started >= preparing_seconds) {
+            log("manager never entered Workshop update; queued shard will not start");
+            return false;
+        }
+        if (current_time >= next_log) {
+            if (valid) log_install("[fl_server_patch] Workshop queue: phase=%s pending=%u item=%llu bytes=%llu/%llu idle=%.0fs heartbeat_age=%.0fs\n",
+                status.phase == WorkshopPhase::finishing ? "finishing" : status.phase == WorkshopPhase::waiting ? "waiting" : "preparing",
+                status.pending, static_cast<unsigned long long>(status.item),
+                static_cast<unsigned long long>(status.downloaded), static_cast<unsigned long long>(status.total),
+                status.idle_seconds, current_time - status.heartbeat);
+            else log_install("[fl_server_patch] Workshop queue: waiting for initial manager status\n");
+            next_log = current_time + 10.0;
+        }
+        timespec delay{1, 0};
+        while (nanosleep(&delay, &delay) != 0 && errno == EINTR) {}
+    }
+}
+bool is_master_shard() { return configured_master && workshop_participant(); }
 bool is_manager() { return active && manager && lease>=0 && process_pid==getpid(); }
 int entries_directory() { return active ? entries : -1; }
 
@@ -617,8 +879,10 @@ void prepare(const Config& config)
     if (!active) return;
     reader_skip_updates=config.reader_skip_workshop_updates;
     process_pid=getpid(); wait_seconds=config.cache_wait_seconds;
+    workshop_discovery_seconds=config.workshop_download_stall_seconds;
     startup_identity::Arguments args; const char* error=nullptr; char cluster_path[PATH_MAX];
-    if (!startup_identity::read(args,error) || !open_namespace(args,cluster_path)) {
+    has_shard_identity=startup_identity::read(args,error);
+    if (!has_shard_identity || !open_namespace(args,cluster_path)) {
         waits_disabled=true;
         log("identity/storage unavailable (%s); no writer election",error ? error : "path or tmpfs");
         return;

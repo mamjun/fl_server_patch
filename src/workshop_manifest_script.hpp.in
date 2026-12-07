@@ -1,0 +1,4 @@
+#pragma once
+namespace fl_server_patch::workshop_manifest {
+constexpr char script[] = R"WORKSHOP(@WORKSHOP_MANIFEST_SCRIPT@)WORKSHOP";
+}

@@ -14,6 +14,9 @@ struct Config {
     bool cache_coordination = true;
     char cache_manager_shard[256]{};
     bool reader_skip_workshop_updates = true;
+    bool workshop_download_guard = true;
+    bool workshop_manifest_verify = true;
+    unsigned int workshop_download_stall_seconds = 60;
     unsigned int cache_wait_seconds = 600;
     unsigned int cache_election_wait_seconds = 1;
     bool enabled = true;

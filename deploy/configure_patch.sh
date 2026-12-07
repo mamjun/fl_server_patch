@@ -35,6 +35,9 @@ register native bool netvar_dirty_index 'NetVar 原生脏变量索引'
 register native bool shard_rpc_optimization 'ShardRPC 优化'
 register native bool raknet_reuse_socket_wrapper '复用 RakNet 收包 socket 包装'
 register native bool reader_skip_workshop_updates '非管理者自动跳过 Workshop 更新'
+register native bool workshop_download_guard '等待 Workshop 下载完成'
+register native bool workshop_manifest_verify '主分片校验 UGC（手改 Mod 前请关闭，否则本地修改将被覆盖）'
+register advanced value workshop_download_stall_seconds 'Workshop 无进展上限（秒）'
 register native bool suppress_mod_refused_path_log '隐藏 refused path 日志'
 register native bool suppress_minimap_addatlas_log '隐藏小地图 AddAtlas 日志'
 register native bool suppress_undefined_prefab_log '隐藏 undefined prefab 日志'
@@ -152,6 +155,9 @@ validate() {
         cache_manager_shard)
             [[ ${#value} -lt 256 && $value != . && $value != .. && $value != */* && $value != *'\'* ]] \
                 || { error '管理者须为分片目录名，如 W111；留空自动选择'; return 1; } ;;
+        workshop_download_stall_seconds)
+            decimal "$value" && [[ ${#REPLY} -le 4 ]] && ((10#$REPLY >= 1 && 10#$REPLY <= 3600)) \
+                || { error 'Workshop 无进展上限必须为 1–3600 的整数'; return 1; } ;;
         cache_wait_seconds|cache_election_wait_seconds)
             decimal "$value" && [[ ${#REPLY} -le 4 ]] && ((10#$REPLY <= 3600)) \
                 || { error '缓存等待上限必须为 0–3600 的整数'; return 1; } ;;

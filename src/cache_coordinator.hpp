@@ -11,7 +11,36 @@ bool enabled();
 bool needs_stage_hooks();
 bool needs_scan();
 bool is_manager();
+bool is_master_shard();
 bool skip_reader_workshop_updates();
+bool reader_skip_workshop_updates_enabled();
+// Standalone invocations have no explicit cluster/shard identity.
+bool workshop_participant();
+enum class WorkshopPhase : unsigned int { preparing, waiting, finishing, ready, failed };
+struct WorkshopStatus {
+    WorkshopPhase phase = WorkshopPhase::preparing;
+    unsigned int pending = 0;
+    double heartbeat = 0, idle_seconds = 0;
+    std::uint64_t item = 0, downloaded = 0, total = 0;
+};
+// Generation-bound atomic status. Only the local manager publishes. These
+// barriers never release on an ordinary cache timeout while downloads wait.
+int publish_workshop(const WorkshopStatus& status); // 0 on success, otherwise errno
+bool wait_for_workshop(unsigned int preparing_seconds, unsigned int stall_seconds);
+// Register a writer for this manager generation before waiting for READY.
+// continue_as_reader is false only for update-only invocations.
+bool begin_workshop_writer(bool continue_as_reader);
+// After READY, registered writers serialize on the shared UGC update lock.
+bool acquire_workshop_writer();
+// After READY, establish the generation's read phase once all writer intents
+// drain. Active readers hold a shared lock until process exit.
+bool acquire_workshop_reader();
+// Called after native success and READY publication. It marks
+// this writer complete, releases its write/intent locks, and, unless registered
+// as update-only, waits for the remaining intents and acquires reader access.
+bool finish_workshop_ugc_update();
+// A later native call must not start new downloads after entering the read phase.
+bool workshop_update_allowed();
 // Borrowed descriptor, valid until exit. -1 means cache I/O must fall back.
 int entries_directory();
 // Generation-only snapshots; pins manager AND readers from binding until exit.

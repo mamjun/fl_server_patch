@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(fl_server_patch VERSION 0.3.0 LANGUAGES CXX)
+project(fl_server_patch VERSION 0.5.0 LANGUAGES CXX)
 
 if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux"
    OR NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$"
@@ -31,6 +31,10 @@ add_custom_command(OUTPUT "${metadata_source}"
         src/build_metadata.cmake src/build_metadata.cpp.in
     VERBATIM)
 
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS src/workshop_manifest.py)
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/src/workshop_manifest.py" WORKSHOP_MANIFEST_SCRIPT)
+configure_file(src/workshop_manifest_script.hpp.in workshop_manifest_script.hpp @ONLY)
+
 add_library(fl_server_patch SHARED
     "${version_source}"
     "${metadata_source}"
@@ -48,7 +52,9 @@ add_library(fl_server_patch SHARED
     src/raknet_wrapper.cpp
     src/migration_direct.cpp
     src/migration_arrival_save.cpp
+    src/workshop_manifest.cpp
     src/workshop_updates.cpp
+    src/workshop_download.cpp
     src/steam_cm.cpp
     src/steam_cm_directory.cpp
     src/klei_http_proxy.cpp
@@ -90,6 +96,7 @@ add_library(fl_server_patch SHARED
     src/po_cache_storage.cpp
     src/patch_config.cpp)
 add_dependencies(fl_server_patch fl_patch_version)
+target_include_directories(fl_server_patch PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 target_compile_features(fl_server_patch PRIVATE cxx_std_17)
 target_compile_definitions(fl_server_patch PRIVATE _GNU_SOURCE)
 # Diagnostics are compiled in only for Debug, including multi-config generators.

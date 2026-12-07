@@ -1,6 +1,6 @@
 # fl_server_patch
 
-面向 **Linux x86-64 饥荒联机版专用服务器**的原生性能补丁，使用 C++17 构建，通过 `LD_PRELOAD` 在进程启动时加载。当前源码版本为 **0.3.0**，默认使用游戏自带 Lua VM。
+面向 **Linux x86-64 饥荒联机版专用服务器**的原生性能补丁，使用 C++17 构建，通过 `LD_PRELOAD` 在进程启动时加载。当前源码版本为 **0.5.0**，默认使用游戏自带 Lua VM。
 
 本项目是独立社区项目，与 Klei Entertainment 无隶属关系。当前为开源发布候选稿：原创部分采用 MIT，游戏代码匹配片段等第三方材料的许可边界仍待确认，见 [来源与许可声明](THIRD_PARTY_NOTICES.md)。
 
@@ -79,6 +79,7 @@ bash /absolute/path/bin64/fl_server_patch/configure_patch.sh
 菜单保存需要 Bash 4+、util-linux 的 `flock` 以及常见 coreutils。也可以用 `--config /absolute/path/fl_server_patch.conf status` 查看指定配置。
 
 - CPU 绑定默认关闭；`fl_server_patch_cpu.conf` 是示例，启用前按实际 CPU、NUMA 拓扑和 `server.ini [SHARD] id` 填写。
+- `workshop_manifest_verify=true` 默认由主分片校验已安装的 UGC Mod，需要开启下载保护和缓存协调。**手动修改 Mod 文件前，请设为 `false`，否则下次启动会清空不匹配的 Mod 目录并重新下载，覆盖本地修改。**
 - `memory_lock=true` 会尝试锁定当前及未来内存映射，并调整进程 memlock 上限；需要足够内存，权限不足时记录日志并跳过。
 - 缓存管理者可自动选择，也可用 `cache_manager_shard` 指定本机分片目录名；各分片配置应一致。选举等待默认 1 秒，缓存发现/阶段等待默认 600 秒。
 - `migration_force_direct=false` 为通用示例默认值。启用前填写自己的可达地址；未配置覆盖地址时沿用目标原地址。不要保留其他服务器的生产域名。

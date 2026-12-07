@@ -22,6 +22,7 @@
 #include "migration_arrival_save.hpp"
 #include "klei_http_proxy.hpp"
 #include "steam_cm.hpp"
+#include "workshop_download.hpp"
 #include "queryserver_patch.hpp"
 #include "raknet_wrapper.hpp"
 #include "shard_rpc_routing.hpp"
@@ -32,6 +33,7 @@
 #include <cstring>
 #include <elf.h>
 #include <link.h>
+#include <optional>
 #include <sys/mman.h>
 #include <unistd.h>
 
@@ -181,7 +183,8 @@ __attribute__((constructor)) void initialize()
     const auto image = dst::main_image();
     const auto mode = !coord::enabled() ? ScanMode::independent :
                       coord::is_manager() ? ScanMode::manager : ScanMode::reader;
-    dst::locator::CacheSession locator_cache(image, mode);
+    std::optional<dst::locator::CacheSession> locator_cache(std::in_place, image, mode);
+    bool shared_scan_loaded = false;
     if (mode != ScanMode::independent) {
         const int dir = coord::snapshot_directory();
         std::uintptr_t raknet_slot = 0;
@@ -189,16 +192,23 @@ __attribute__((constructor)) void initialize()
             dst::locator::prescan_patterns(image);
             raknet_slot = fl_server_patch::prescan_raknet(image);
             fl_server_patch::sync_detail::prescan_sync_roots(image);
-            if (locator_cache.publish(dir, raknet_slot)) coord::complete(coord::Stage::scan);
+            if (locator_cache->publish(dir, raknet_slot)) coord::complete(coord::Stage::scan);
             else coord::skip_stage(coord::Stage::scan, "cannot publish native scan results");
         } else if (coord::needs_scan() && coord::scan_available()
-            && locator_cache.consume(dir, raknet_slot)) {
+            && locator_cache->consume(dir, raknet_slot)) {
+            shared_scan_loaded = true;
             (void)fl_server_patch::sync_detail::load_sync_roots(image);
         } else if (coord::needs_scan()) {
             std::fprintf(stderr, "[fl_server_patch] native scan results unavailable; dependent hooks skipped\n");
         }
         fl_server_patch::set_raknet_scan_result(raknet_slot);
     }
+    // Only the mandatory Workshop guard may scan locally when a reader starts
+    // before the snapshot exists. All later optional hooks keep reader mode.
+    if (config.workshop_download_guard && mode == ScanMode::reader && !shared_scan_loaded)
+        locator_cache.reset();
+    fl_server_patch::workshop_download::install(image, config);
+    if (!locator_cache) locator_cache.emplace(image, mode);
     if (config.frame_idle_gc) fl_server_patch::install_frame_idle_gc(image);
     fl_server_patch::install_raknet_wrapper_reuse(image, config);
     fl_server_patch::install_shard_rpc_target_routing(image, config);

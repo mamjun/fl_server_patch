@@ -44,17 +44,17 @@ int open_directory(int parent, const char* name, ino_t* inode=nullptr) noexcept 
     if (fd>=0 && inode) *inode=st.st_ino;
     return fd;
 }
-bool lock_storage(int fd) noexcept {
-    if (flock(fd,LOCK_EX|LOCK_NB)==0) return true;
-    timespec start{},now{};
-    if (errno!=EAGAIN && errno!=EWOULDBLOCK && errno!=EINTR) return false;
-    if (clock_gettime(CLOCK_MONOTONIC,&start)!=0) return false;
+int lock_storage(int fd) noexcept {
+    timespec start{};
     for (;;) {
+        if (flock(fd,LOCK_EX|LOCK_NB)==0) return 0;
+        const int error=errno;
+        if (error!=EAGAIN && error!=EWOULDBLOCK && error!=EINTR) return error;
+        timespec current{};
+        if (clock_gettime(CLOCK_MONOTONIC,&current)!=0) return errno;
+        if (!start.tv_sec && !start.tv_nsec) start=current;
+        if ((current.tv_sec-start.tv_sec)*1000000000LL+current.tv_nsec-start.tv_nsec>=2000000000LL) return EBUSY;
         timespec delay{0,1000000}; nanosleep(&delay,nullptr);
-        if (clock_gettime(CLOCK_MONOTONIC,&now)!=0
-            || (now.tv_sec-start.tv_sec)*1000000000LL+now.tv_nsec-start.tv_nsec>=2000000000LL) return false;
-        if (flock(fd,LOCK_EX|LOCK_NB)==0) return true;
-        if (errno!=EAGAIN && errno!=EWOULDBLOCK && errno!=EINTR) return false;
     }
 }
 // Each transaction has its own flock description. Read the target's tmpfs
@@ -69,7 +69,8 @@ int transaction(int target, struct statfs& fs) noexcept {
     if (fstat(fd,&st)!=0 || !owned(st,false) || !on_device(target,st.st_dev)) {
         close(fd); errno=EACCES; return -1;
     }
-    if (!lock_storage(fd)) { close(fd); errno=EBUSY; return -1; }
+    const int error=lock_storage(fd);
+    if (error) { close(fd); errno=error; return -1; }
     if (fstatfs(target,&fs)!=0 || fs.f_type!=TMPFS_MAGIC) { close(fd); errno=EACCES; return -1; }
     return fd;
 }
@@ -109,7 +110,7 @@ bool coordination_history(const char* name) noexcept {
     }
     if (!hex_prefix(name,32) || name[32]!='.') return false;
     constexpr const char* suffixes[]={"present","unavailable","scan-capable","scan-skipped","scan",
-        "cache-hooks","sync-roots","frontend-scripts","world-scripts","backend-assets","world-ready","hooks"};
+        "cache-hooks","sync-roots","frontend-scripts","world-scripts","backend-assets","world-ready","hooks","workshop-v1","workshop-v2"};
     for (const char* suffix:suffixes) if (!std::strcmp(name+33,suffix)) return true;
     return false;
 }

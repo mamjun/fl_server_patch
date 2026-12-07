@@ -168,6 +168,9 @@ bool read_file(const char* path, bool explicitly_selected, Config& result)
     bool seen_cache_coordination = false;
     bool seen_cache_manager_shard = false;
     bool seen_reader_skip_workshop_updates = false;
+    bool seen_workshop_manifest_verify = false;
+    bool seen_workshop_download_guard = false;
+    bool seen_workshop_stall = false;
     bool seen_cache_wait = false;
     bool seen_cache_election_wait = false;
     bool seen_shard_rpc = false;
@@ -304,18 +307,21 @@ bool read_file(const char* path, bool explicitly_selected, Config& result)
             continue;
         }
         if (std::strcmp(key, "cache_wait_seconds") == 0
-            || std::strcmp(key, "cache_election_wait_seconds") == 0) {
+            || std::strcmp(key, "cache_election_wait_seconds") == 0
+            || std::strcmp(key, "workshop_download_stall_seconds") == 0) {
             const bool election_wait=std::strcmp(key, "cache_election_wait_seconds")==0;
-            bool& seen_wait=election_wait ? seen_cache_election_wait : seen_cache_wait;
+            const bool stall=std::strcmp(key, "workshop_download_stall_seconds")==0;
+            bool& seen_wait=stall ? seen_workshop_stall : election_wait ? seen_cache_election_wait : seen_cache_wait;
             unsigned int seconds=0;
             bool number=*value!='\0';
             for (const char* p=value; *p && number; ++p) {
                 if (*p<'0' || *p>'9' || seconds>3600) { number=false; break; }
                 seconds=seconds*10+static_cast<unsigned int>(*p-'0');
             }
-            if (seen_wait || !number || seconds>3600) { valid=false; break; }
+            if (seen_wait || !number || (stall && seconds==0) || seconds>3600) { valid=false; break; }
             seen_wait=true;
-            (election_wait ? result.cache_election_wait_seconds : result.cache_wait_seconds)=seconds;
+            if (stall) result.workshop_download_stall_seconds=seconds;
+            else (election_wait ? result.cache_election_wait_seconds : result.cache_wait_seconds)=seconds;
             continue;
         }
         bool retired_value = false;
@@ -352,6 +358,12 @@ bool read_file(const char* path, bool explicitly_selected, Config& result)
         } else if (std::strcmp(key, "reader_skip_workshop_updates") == 0) {
             setting = &result.reader_skip_workshop_updates;
             seen = &seen_reader_skip_workshop_updates;
+        } else if (std::strcmp(key, "workshop_manifest_verify") == 0) {
+            setting = &result.workshop_manifest_verify;
+            seen = &seen_workshop_manifest_verify;
+        } else if (std::strcmp(key, "workshop_download_guard") == 0) {
+            setting = &result.workshop_download_guard;
+            seen = &seen_workshop_download_guard;
         } else if (std::strcmp(key, "shard_rpc_optimization") == 0) {
             setting = &result.shard_rpc_optimization;
             seen = &seen_shard_rpc;

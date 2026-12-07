@@ -170,6 +170,37 @@
     "recommended": true
   },
   {
+    "key": "workshop_download_guard",
+    "group": "native",
+    "type": "bool",
+    "label": "等待 Workshop 下载完成",
+    "default": "true",
+    "description": "启动时等待 Steam 完成更新。开启本机缓存协调后，需要更新的分片依次写入共享 UGC，普通分片等已登记的更新全部完成后启动。",
+    "category": "behavior",
+    "recommended": true
+  },
+  {
+    "key": "workshop_manifest_verify",
+    "group": "native",
+    "type": "bool",
+    "label": "主分片校验并修复 Workshop Mod",
+    "default": "true",
+    "description": "按已安装版本的 Steam manifest 校验 UGC 文件，损坏时清空该 Mod 目录并重新下载。手动修改 Mod 前请关闭此项，否则本地修改会被覆盖。需要启用 Workshop 下载保护及缓存协调。",
+    "category": "behavior",
+    "recommended": true
+  },
+  {
+    "key": "workshop_download_stall_seconds",
+    "group": "advanced",
+    "type": "number",
+    "label": "Workshop 无进展上限（秒）",
+    "default": "60",
+    "description": "查询或下载有进展时重新计时。下载分片在下一次检查时确认无进展已达上限，会记录日志并退出。其他分片在下载期间持续排队。",
+    "category": "advanced",
+    "min": 1,
+    "max": 3600
+  },
+  {
     "key": "suppress_mod_refused_path_log",
     "group": "native",
     "type": "bool",
@@ -405,7 +436,7 @@
     "type": "number",
     "label": "缓存等待上限（秒）",
     "default": "600",
-    "description": "等待管理者发现和各缓存阶段的上限，单位秒；0 取消等待，保留角色分工。",
+    "description": "等待管理者发现和各缓存阶段的上限，单位秒；0 取消可选缓存等待；启用 Workshop 下载保护的分片仍须等待管理者。",
     "category": "advanced",
     "min": 0,
     "max": 3600

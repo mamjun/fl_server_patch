@@ -1,0 +1,30 @@
+/build/
+/build-*/
+/public-source/
+/tmp/
+*.dmp
+core
+core.*
+
+# Local game samples, downloaded dependencies and reference installations.
+/reference/
+
+# IDA databases and live database files; keep exported text evidence.
+*.i64
+*.idb
+*.id0
+*.id1
+*.id2
+*.nam
+*.til
+
+# Runtime output and generated binaries.
+*.log
+*.so
+*.o
+*.obj
+*.dll
+*.exe
+__pycache__/
+*.pyc
+

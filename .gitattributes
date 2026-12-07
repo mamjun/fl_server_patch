@@ -1,0 +1,15 @@
+* text=auto
+.gitignore text eol=lf
+LICENSE text eol=lf
+*.sh text eol=lf
+*.py text eol=lf
+*.lua text eol=lf
+*.cpp text eol=lf
+*.hpp text eol=lf
+*.cmake text eol=lf
+*.in text eol=lf
+*.json text eol=lf
+*.conf text eol=lf
+*.md text eol=lf
+CMakeLists.txt text eol=lf
+deploy/dontstarve_dedicated_server_nullrenderer_x64_luajit text eol=lf

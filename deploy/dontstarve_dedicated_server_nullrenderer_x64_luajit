@@ -1,0 +1,31 @@
+#!/bin/bash
+# Keep the panel's historical LuaJIT entry name; use the official VM + our patch.
+set -euo pipefail
+BIN_DIR="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+PATCH="$BIN_DIR/fl_server_patch/fl_server_patch.so"
+GAME="$BIN_DIR/dontstarve_dedicated_server_nullrenderer_x64"
+# Linux splits LD_PRELOAD on spaces and colons, even inside a filename.
+if [[ $PATCH == *' '* || $PATCH == *:* ]]; then
+    printf '[fl_server_patch] LD_PRELOAD cannot represent this patch path: %s\n' "$PATCH" >&2
+    exit 1
+fi
+if [[ ! -x "$GAME" || ! -r "$PATCH" ]]; then
+    printf '%s\n' '[fl_server_patch] official executable or patch library missing' >&2
+    exit 1
+fi
+
+# Remove obsolete VM injection from inherited panel settings, preserving other preloads.
+for name in ${!DS_LUAJIT_@} ${!DST_LUAJIT_@}; do
+    unset "$name"
+done
+IFS=': ' read -r -a preload_entries <<< "${LD_PRELOAD:-}"
+preload="$PATCH"
+for entry in "${preload_entries[@]}"; do
+    case "$entry" in
+        ''|*/DontStarveLuaJit2/*|*/libInjector.so|libInjector.so|*/liblua51DS.so|liblua51DS.so|*/fl_server_patch.so|fl_server_patch.so) ;;
+        *) preload+=":$entry" ;;
+    esac
+done
+export LD_PRELOAD="$preload"
+export LD_LIBRARY_PATH="$BIN_DIR/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+exec "$GAME" "$@"

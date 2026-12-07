@@ -1,0 +1,8 @@
+// UTF-8 JSON followed by one NUL. Read as ELF data, without loading the library.
+// The linker retains this read-only section even with --gc-sections.
+extern "C" {
+__attribute__((section(".fl_patch_metadata"), visibility("hidden"), used, aligned(1)))
+extern const unsigned char fl_patch_metadata[] = {
+@metadata_bytes@0x00
+};
+}

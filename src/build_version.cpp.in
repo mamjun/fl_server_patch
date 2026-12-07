@@ -1,0 +1,5 @@
+// The linker retains this read-only ELF section even with --gc-sections.
+extern "C" {
+__attribute__((section(".fl_patch_version"), visibility("hidden"), used))
+extern const char fl_patch_build_version[] = "@version@";
+}

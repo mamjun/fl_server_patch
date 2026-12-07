@@ -1,0 +1,564 @@
+[
+  {
+    "key": "enabled",
+    "group": "global",
+    "type": "bool",
+    "label": "补丁总开关",
+    "default": "true",
+    "description": "控制已加载补丁是否执行功能；加载设置在页面顶部单独管理。",
+    "category": "advanced",
+    "recommended": true
+  },
+  {
+    "key": "resource_buffer_fill",
+    "group": "native",
+    "type": "bool",
+    "label": "资源缓冲优化",
+    "default": "true",
+    "description": "优化启动时资源缓冲的填充，减少重复的数据处理。",
+    "category": "unchanged",
+    "recommended": true
+  },
+  {
+    "key": "resource_fast_decompression",
+    "group": "native",
+    "type": "bool",
+    "label": "资源快速解压",
+    "default": "true",
+    "description": "使用可用的 libdeflate 加快 DEFLATE 解压；不可用时沿用游戏原有解压。",
+    "category": "unchanged",
+    "recommended": true
+  },
+  {
+    "key": "skip_unused_texture_decompression",
+    "group": "native",
+    "type": "bool",
+    "label": "跳过无用贴图解压",
+    "default": "true",
+    "description": "跳过专服无需使用的贴图像素解压，减少启动开销。",
+    "category": "unchanged",
+    "recommended": true
+  },
+  {
+    "key": "path_lookup_cache",
+    "group": "native",
+    "type": "bool",
+    "label": "本进程路径缓存",
+    "default": "true",
+    "description": "缓存本进程的原生资源路径查询，减少重复查找；共享路径缓存关闭时使用。",
+    "category": "unchanged",
+    "recommended": true
+  },
+  {
+    "key": "find_entities_refactor",
+    "group": "native",
+    "type": "bool",
+    "label": "实体查询优化",
+    "default": "true",
+    "description": "复用实体查询缓冲并缓存排序距离，保留原有筛选和排序规则。",
+    "category": "unchanged",
+    "recommended": true
+  },
+  {
+    "key": "sync_cache_client_lookup",
+    "group": "native",
+    "type": "bool",
+    "label": "同步查询客户端缓存",
+    "default": "true",
+    "description": "在同一次可见性查询中复用客户端查找结果，减少重复查询。",
+    "category": "unchanged",
+    "recommended": true
+  },
+  {
+    "key": "sync_batch_visibility_erase",
+    "group": "native",
+    "type": "bool",
+    "label": "可见性列表批量删除",
+    "default": "true",
+    "description": "批量移除可见性列表中的条目，减少逐项删除开销并保持列表顺序。",
+    "category": "unchanged",
+    "recommended": true
+  },
+  {
+    "key": "sync_batch_visibility_insert",
+    "group": "native",
+    "type": "bool",
+    "label": "可见性列表批量插入",
+    "default": "true",
+    "description": "按查询阶段批量合并可见性条目，减少重复插入开销。",
+    "category": "unchanged",
+    "recommended": true
+  },
+  {
+    "key": "sync_skip_clean",
+    "group": "native",
+    "type": "bool",
+    "label": "未变化实体同步准备短路",
+    "default": "true",
+    "description": "同一 tick 内复用未变化实体的空增量结果，减少重复同步准备。",
+    "category": "unchanged",
+    "recommended": true
+  },
+  {
+    "key": "sleep_awake_index",
+    "group": "native",
+    "type": "bool",
+    "label": "休眠检查醒实体位置索引",
+    "default": "true",
+    "description": "缓存并校验醒实体的位置索引，减少休眠检查中的列表查找。",
+    "category": "unchanged",
+    "recommended": true
+  },
+  {
+    "key": "sleep_candidate_batch",
+    "group": "native",
+    "type": "bool",
+    "label": "休眠检查候选数组批量整理",
+    "default": "true",
+    "description": "在原有回调边界之间批量整理休眠候选，减少数组反复调整。",
+    "category": "unchanged",
+    "recommended": true
+  },
+  {
+    "key": "frame_idle_gc",
+    "group": "native",
+    "type": "bool",
+    "label": "帧空闲时间执行增量 GC",
+    "default": "true",
+    "description": "在帧限速等待前利用空闲时间执行额外增量 GC，帮助分摊垃圾回收工作。",
+    "category": "unchanged",
+    "recommended": true
+  },
+  {
+    "key": "netvar_dirty_index",
+    "group": "native",
+    "type": "bool",
+    "label": "NetVar 原生脏变量索引",
+    "default": "true",
+    "description": "使用原生索引追踪变化的网络变量，减少同步编码和本地事件处理的扫描。",
+    "category": "unchanged",
+    "recommended": true
+  },
+  {
+    "key": "shard_rpc_optimization",
+    "group": "native",
+    "type": "bool",
+    "label": "ShardRPC 优化",
+    "default": "true",
+    "description": "减少分片 RPC 的多余玩家广播，并将指定目标消息经主世界投递。",
+    "category": "unchanged",
+    "recommended": true
+  },
+  {
+    "key": "raknet_reuse_socket_wrapper",
+    "group": "native",
+    "type": "bool",
+    "label": "复用 RakNet 收包 socket 包装",
+    "default": "true",
+    "description": "复用 RakNet 收包时的 socket 包装对象，减少临时分配。",
+    "category": "unchanged",
+    "recommended": true
+  },
+  {
+    "key": "reader_skip_workshop_updates",
+    "group": "native",
+    "type": "bool",
+    "label": "非管理者自动跳过 Workshop 更新",
+    "default": "true",
+    "description": "由本机缓存管理者更新共享 UGC，已确认的读取分片跳过重复 Workshop 更新。",
+    "category": "behavior",
+    "recommended": true
+  },
+  {
+    "key": "suppress_mod_refused_path_log",
+    "group": "native",
+    "type": "bool",
+    "label": "隐藏 refused path 日志",
+    "default": "true",
+    "description": "隐藏 refused path 日志；游戏原有路径拒绝逻辑仍然执行。",
+    "category": "behavior",
+    "recommended": true
+  },
+  {
+    "key": "suppress_minimap_addatlas_log",
+    "group": "native",
+    "type": "bool",
+    "label": "隐藏小地图 AddAtlas 日志",
+    "default": "true",
+    "description": "隐藏小地图 AddAtlas 日志，图集注册仍然执行。",
+    "category": "behavior",
+    "recommended": true
+  },
+  {
+    "key": "suppress_undefined_prefab_log",
+    "group": "native",
+    "type": "bool",
+    "label": "隐藏 undefined prefab 日志",
+    "default": "true",
+    "description": "隐藏预加载未定义 prefab 的提示，保留原有查找行为。",
+    "category": "behavior",
+    "recommended": true
+  },
+  {
+    "key": "suppress_invalid_rpc_sender_log",
+    "group": "native",
+    "type": "bool",
+    "label": "隐藏 Invalid RPC sender list 日志",
+    "default": "true",
+    "description": "隐藏 Invalid RPC sender list 提示，保留原有校验和清理；开启时不输出发送者诊断。",
+    "category": "behavior",
+    "recommended": true
+  },
+  {
+    "key": "startup_skip_frontend",
+    "group": "lua",
+    "type": "bool",
+    "label": "跳过启动前端准备",
+    "default": "true",
+    "description": "跳过专服初始准备中的前端流程；实际世界实例仍按正常流程加载。",
+    "category": "behavior",
+    "recommended": true
+  },
+  {
+    "key": "startup_skip_mod_scripts",
+    "group": "lua",
+    "type": "bool",
+    "label": "跳过启动模组脚本准备",
+    "default": "true",
+    "description": "跳过初始准备阶段的模组脚本执行，依赖“跳过启动前端准备”；世界加载仍执行模组。",
+    "category": "behavior",
+    "recommended": true
+  },
+  {
+    "key": "mod_loading_optimizations",
+    "group": "lua",
+    "type": "bool",
+    "label": "模组加载优化",
+    "default": "true",
+    "description": "缓存模组搜索和回调索引，会调整部分回调顺序，并过滤无需客户端安装的公共模组名单。",
+    "category": "behavior",
+    "recommended": true
+  },
+  {
+    "key": "find_entity_by",
+    "group": "lua",
+    "type": "bool",
+    "label": "FindEntityBy 接口及 FindEntity 替换",
+    "default": "true",
+    "description": "增加 FindEntityBy 并替换服务端 FindEntity，返回空间遍历中的首个匹配实体，不保证最近。",
+    "category": "behavior",
+    "recommended": true
+  },
+  {
+    "key": "stagger_mob_wake",
+    "group": "lua",
+    "type": "bool",
+    "label": "分散生物唤醒",
+    "default": "true",
+    "description": "分散同一 tick 大量生物唤醒后的首次 AI 更新，降低集中执行的峰值。",
+    "category": "behavior",
+    "recommended": true
+  },
+  {
+    "key": "skip_brain_debug_snapshot",
+    "group": "lua",
+    "type": "bool",
+    "label": "跳过行为树调试快照",
+    "default": "true",
+    "description": "跳过行为树状态调试快照；lastresult 等调试输出将不再更新。",
+    "category": "behavior",
+    "recommended": true
+  },
+  {
+    "key": "inventory_empty_armor_opt",
+    "group": "lua",
+    "type": "bool",
+    "label": "无装备护甲结算优化",
+    "default": "true",
+    "description": "没有护甲装备且不存在特殊伤害时走简化结算，其余情况沿用原逻辑。",
+    "category": "unchanged",
+    "recommended": true
+  },
+  {
+    "key": "fan_angle_cache",
+    "group": "lua",
+    "type": "bool",
+    "label": "扇形搜索角度缓存",
+    "default": "true",
+    "description": "按尝试次数缓存扇形选点角度序列，保留原有搜索顺序。",
+    "category": "unchanged",
+    "recommended": true
+  },
+  {
+    "key": "locomotor_update_opt",
+    "group": "lua",
+    "type": "bool",
+    "label": "移动更新内重复坐标读取优化",
+    "default": "true",
+    "description": "在一次移动更新中复用已经读取的坐标，减少重复调用。",
+    "category": "unchanged",
+    "recommended": true
+  },
+  {
+    "key": "lua_query_throttle",
+    "group": "lua",
+    "type": "bool",
+    "label": "温度/理智速率缓存（0.5 秒）及科技降频（10 tick）",
+    "default": "true",
+    "description": "每 0.5 秒重算温度和环境理智速率，温度积分、伤害及理智自定义速率仍逐帧处理；热源、光环和装备回调随刷新降频，部分变化可能延迟至下次刷新。静止时科技更新间隔最多 10 tick。",
+    "category": "behavior",
+    "recommended": true
+  },
+  {
+    "key": "lua_query_tags",
+    "group": "lua",
+    "type": "bool",
+    "label": "温度/理智/科技查询预注册标签",
+    "default": "true",
+    "description": "为温度、理智和科技查询复用预注册标签，减少重复准备；独立于速率缓存，不改变刷新频率。",
+    "category": "unchanged",
+    "recommended": true
+  },
+  {
+    "key": "lua_platform_lookup",
+    "group": "lua",
+    "type": "bool",
+    "label": "无平台时跳过平台查询",
+    "default": "true",
+    "description": "在登记的平台集合为空时跳过平台查询；有平台或组件登记失败时沿用原查询。绕过平台组件的模组需单独确认。",
+    "category": "unchanged",
+    "recommended": true
+  },
+  {
+    "key": "migration_arrival_save_protection",
+    "group": "advanced",
+    "type": "bool",
+    "label": "迁入角色存档保护（额外写入上一快照）",
+    "default": "true",
+    "description": "原生迁入角色保存成功后，将同一份角色数据额外写入上一世界快照编号，缩小下次世界存档前崩溃的丢失窗口；每次迁入增加一次写盘，不依赖强制直连，不保证任意回档均等价。",
+    "category": "behavior",
+    "recommended": true
+  },
+  {
+    "key": "memory_lock",
+    "group": "advanced",
+    "type": "bool",
+    "label": "锁定进程内存",
+    "default": "true",
+    "description": "尝试将各分片内存锁定在物理内存中，需预留足够内存。",
+    "category": "advanced",
+    "recommended": true
+  },
+  {
+    "key": "cpu_affinity",
+    "group": "advanced",
+    "type": "bool",
+    "label": "CPU 绑定",
+    "default": "false",
+    "description": "请先在 CPU / NUMA 配置中填写本机 CPU 和实际分片 ID。",
+    "category": "advanced",
+    "recommended": false
+  },
+  {
+    "key": "cpu_affinity_config",
+    "group": "advanced",
+    "type": "text",
+    "label": "CPU 配置文件路径",
+    "default": "fl_server_patch_cpu.conf",
+    "description": "面板只管理补丁目录内固定的 fl_server_patch_cpu.conf。",
+    "category": "advanced",
+    "readonly": true
+  },
+  {
+    "key": "cache_coordination",
+    "group": "advanced",
+    "type": "bool",
+    "label": "跨世界缓存协调",
+    "default": "true",
+    "description": "在本机分片间选择缓存管理者并协调资源发布；每台机器只运行一个集群。",
+    "category": "advanced",
+    "recommended": true
+  },
+  {
+    "key": "cache_manager_shard",
+    "group": "advanced",
+    "type": "text",
+    "label": "缓存管理者分片（留空自动选择）",
+    "default": "",
+    "description": "填写分片目录名，留空自动选择；每台机器一个集群。",
+    "category": "advanced"
+  },
+  {
+    "key": "cache_election_wait_seconds",
+    "group": "advanced",
+    "type": "number",
+    "label": "选举锁等待上限（秒，默认 1）",
+    "default": "1",
+    "description": "争用缓存管理者选举锁时的等待上限，单位秒；0 表示只尝试一次。",
+    "category": "advanced",
+    "min": 0,
+    "max": 3600
+  },
+  {
+    "key": "cache_wait_seconds",
+    "group": "advanced",
+    "type": "number",
+    "label": "缓存等待上限（秒）",
+    "default": "600",
+    "description": "等待管理者发现和各缓存阶段的上限，单位秒；0 取消等待，保留角色分工。",
+    "category": "advanced",
+    "min": 0,
+    "max": 3600
+  },
+  {
+    "key": "animation_parsed_snapshot",
+    "group": "advanced",
+    "type": "bool",
+    "label": "动画解析快照",
+    "default": "true",
+    "description": "共享解析后的动画数据，读取分片可跳过重复解析；依赖跨世界缓存协调。",
+    "category": "advanced",
+    "recommended": true
+  },
+  {
+    "key": "animation_numa_replicas",
+    "group": "advanced",
+    "type": "bool",
+    "label": "按 NUMA 节点保留动画快照副本",
+    "default": "false",
+    "description": "启用前需将每个世界的主线程限定在一个 NUMA 节点。",
+    "category": "advanced",
+    "recommended": false
+  },
+  {
+    "key": "animation_decompression_cache",
+    "group": "advanced",
+    "type": "bool",
+    "label": "动画解压缓存",
+    "default": "true",
+    "description": "通过共享内存复用动画解压结果，减少多分片重复解压；没有容量上限或自动淘汰。",
+    "category": "advanced",
+    "recommended": true
+  },
+  {
+    "key": "po_cache",
+    "group": "advanced",
+    "type": "bool",
+    "label": "翻译缓存",
+    "default": "true",
+    "description": "共享翻译文件的解析结果，减少重复解析；缓存缺失时仍由本进程解析。",
+    "category": "advanced",
+    "recommended": true
+  },
+  {
+    "key": "lua_bytecode_cache",
+    "group": "advanced",
+    "type": "bool",
+    "label": "Lua 字节码缓存",
+    "default": "true",
+    "description": "按实际 Lua VM 格式缓存编译结果，减少重复编译；格式或能力检查失败时跳过缓存。",
+    "category": "advanced",
+    "recommended": true
+  },
+  {
+    "key": "shared_resource_path_cache",
+    "group": "advanced",
+    "type": "bool",
+    "label": "共享资源路径缓存",
+    "default": "true",
+    "description": "共享资源存在性和缺失路径查询结果，减少分片重复搜索；依赖跨世界缓存协调。",
+    "category": "advanced",
+    "recommended": true
+  },
+  {
+    "key": "migration_force_direct",
+    "group": "advanced",
+    "type": "bool",
+    "label": "跨世界强制直连",
+    "default": "false",
+    "description": "跨世界强制直连，直接使用目标地址，跳过大厅目标查询；需确保玩家能访问配置的地址。",
+    "category": "advanced",
+    "recommended": false,
+    "placement": "top"
+  },
+  {
+    "key": "migration_host",
+    "group": "advanced",
+    "type": "text",
+    "label": "跨世界统一域名或 IPv4",
+    "default": "",
+    "description": "需开启“跨世界强制直连”才生效。仅填写域名或 IPv4，不含协议、端口；留空沿用原目标地址。",
+    "category": "advanced",
+    "placement": "top",
+    "omit_if_empty": true
+  },
+  {
+    "key": "klei_http_proxy",
+    "group": "advanced",
+    "type": "bool",
+    "label": "Klei HTTP 代理",
+    "default": "false",
+    "description": "为 Klei HTTP 请求使用指定代理；大厅发布保持直连，不代理玩家或分片 UDP 通信。",
+    "category": "advanced",
+    "recommended": false
+  },
+  {
+    "key": "klei_proxy_url",
+    "group": "advanced",
+    "type": "text",
+    "label": "代理地址",
+    "default": "",
+    "description": "需包含端口，例如 socks5h://127.0.0.1:7891；支持 URL 编码的凭据。",
+    "category": "advanced",
+    "secret": true
+  },
+  {
+    "key": "steam_cm_cache_first",
+    "group": "advanced",
+    "type": "bool",
+    "label": "优先使用 Steam CM 缓存",
+    "default": "true",
+    "description": "优先尝试缓存的 Steam CM 地址，再查询目录；由缓存管理者刷新地区数据。",
+    "category": "advanced",
+    "recommended": true
+  },
+  {
+    "key": "steam_cm_preferred_region",
+    "group": "advanced",
+    "type": "text",
+    "label": "Steam CM 优先地区（shanghai / hongkong）",
+    "default": "shanghai",
+    "description": "选择优先使用的 Steam CM 地区：上海或香港。",
+    "category": "advanced",
+    "options": [
+      {
+        "value": "shanghai",
+        "label": "上海"
+      },
+      {
+        "value": "hongkong",
+        "label": "香港"
+      }
+    ]
+  },
+  {
+    "key": "url_whitelist_unrestricted",
+    "group": "advanced",
+    "type": "bool",
+    "label": "解除 URL 白名单限制",
+    "default": "true",
+    "description": "开启后放开游戏两个原生 URL 查询入口的白名单。",
+    "category": "advanced",
+    "recommended": true
+  },
+  {
+    "key": "rpc_sender_diagnostics",
+    "group": "advanced",
+    "type": "bool",
+    "label": "RPC 发送者诊断（需关闭日志屏蔽）",
+    "default": "false",
+    "description": "为无效 RPC 发送者追加诊断详情；需先关闭对应的日志屏蔽选项。",
+    "category": "advanced",
+    "recommended": false
+  }
+]
